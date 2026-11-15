@@ -37,16 +37,18 @@ type NavItem = {
 };
 
 const NAV: NavItem[] = [
-  { id: 'products', label: 'Mahsulot', icon: 'box', to: '/' },
-  { id: 'sales', label: 'Sotuv', icon: 'cart', to: '/sales',  },
+  { id: 'qogozlar', label: "Qog'ozlar", icon: 'recycle', to: '/' },
+  { id: 'products', label: 'Mahsulot', icon: 'box', to: '/products' },
+  { id: 'sales', label: 'Sotuv', icon: 'cart', to: '/sales' },
   { id: 'warehouse', label: 'Ombor', icon: 'warehouse', to: '/warehouse' },
   { id: 'reports', label: 'Hisobot', icon: 'chart', to: '/reports' },
-  { id: 'settings', label: 'Sozlama', icon: 'settings', to: '/settings' },
+  { id: 'settings', label: 'Sozlamalar', icon: 'settings', to: '/settings' },
 ];
 
 const TAB_NAV: NavItem[] = [
-  { id: 'products', label: 'Mahsulot', icon: 'box', to: '/' },
-  { id: 'sales', label: 'Sotuv', icon: 'cart', to: '/sales',  },
+  { id: 'qogozlar', label: "Qog'ozlar", icon: 'recycle', to: '/' },
+  { id: 'products', label: 'Mahsulot', icon: 'box', to: '/products' },
+  { id: 'sales', label: 'Sotuv', icon: 'cart', to: '/sales' },
   { id: 'reports', label: 'Hisobot', icon: 'chart', to: '/reports' },
   { id: 'settings', label: 'Sozlama', icon: 'settings', to: '/settings' },
 ];
@@ -119,7 +121,7 @@ export default function Sidebar() {
           })}
         </nav>
 
-     
+
       </aside>
 
       <nav
