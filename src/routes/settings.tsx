@@ -1,14 +1,17 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../components/Icons';
+import { useTheme, type Theme } from '../contexts/ThemeContext';
+import { useLang, type Lang } from '../contexts/LanguageContext';
+import { useToast } from '../contexts/ToastContext';
 
 export const Route = createFileRoute('/settings')({ component: SettingsPage });
 
 /* ---------- Типы и ключи ---------- */
 type Company = { name: string; phone: string; address: string };
 type Prefs = {
-  language: 'uz' | 'ru' | 'en';
-  theme: 'light' | 'dark' | 'system';
+  language: Lang;
+  theme: Theme;
   currency: 'UZS' | 'USD';
   notifyDebt: boolean;
   notifyDaily: boolean;
@@ -40,28 +43,55 @@ function load<T>(key: string, fallback: T): T {
 
 /* ---------- Основная страница ---------- */
 function SettingsPage() {
+  const { theme, setTheme } = useTheme();
+  const { lang, setLang, t } = useLang();
+  const { showToast } = useToast();
+
   const [company, setCompany] = useState<Company>(defaultCompany);
   const [prefs, setPrefs] = useState<Prefs>(defaultPrefs);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setCompany(load(COMPANY_KEY, defaultCompany));
-    setPrefs(load(PREFS_KEY, defaultPrefs));
+    const p = load(PREFS_KEY, defaultPrefs);
+    setPrefs(p);
   }, []);
 
   useEffect(() => {
     localStorage.setItem(COMPANY_KEY, JSON.stringify(company));
   }, [company]);
 
+  // Sync prefs to localStorage + providers whenever prefs change
   useEffect(() => {
     localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
   }, [prefs]);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => setToast(null), 2200);
+  const handleTheme = (v: string) => {
+    const t = v as Theme;
+    setPrefs((p) => ({ ...p, theme: t }));
+    setTheme(t);
+  };
+
+  const handleLang = (v: string) => {
+    const l = v as Lang;
+    setPrefs((p) => ({ ...p, language: l }));
+    setLang(l);
+    showToast(t('notifSaved'), 'success', '✓');
+  };
+
+  const handleNotifyDebt = (v: boolean) => {
+    setPrefs((p) => ({ ...p, notifyDebt: v }));
+    if (v) {
+      showToast(t('notifDebtTitle') + ': ' + t('notifDebtBody'), 'info', '🔔');
+    }
+  };
+
+  const handleNotifyDaily = (v: boolean) => {
+    setPrefs((p) => ({ ...p, notifyDaily: v }));
+    if (v) {
+      showToast(t('notifDailyTitle') + ': ' + t('notifDailyBody'), 'info', '📊');
+    }
   };
 
   const exportAll = () => {
@@ -79,7 +109,7 @@ function SettingsPage() {
     a.download = `verdant-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Zaxira nusxa yuklandi');
+    showToast(t('toastExport'), 'success', '💾');
   };
 
   const importAll = async (file: File) => {
@@ -92,10 +122,13 @@ function SettingsPage() {
         }
       });
       setCompany(load(COMPANY_KEY, defaultCompany));
-      setPrefs(load(PREFS_KEY, defaultPrefs));
-      showToast('Zaxira tiklandi');
+      const p = load(PREFS_KEY, defaultPrefs);
+      setPrefs(p);
+      setTheme(p.theme);
+      setLang(p.language);
+      showToast(t('toastImport'), 'success', '✅');
     } catch {
-      showToast('Faylni o\'qib bo\'lmadi');
+      showToast(t('toastImportErr'), 'error', '❌');
     }
   };
 
@@ -103,15 +136,17 @@ function SettingsPage() {
     ALL_KEYS.forEach((k) => localStorage.removeItem(k));
     setCompany(defaultCompany);
     setPrefs(defaultPrefs);
+    setTheme('system');
+    setLang('uz');
     setConfirmReset(false);
-    showToast('Barcha ma\'lumotlar o\'chirildi');
+    showToast(t('toastDeleted'), 'warn', '🗑️');
   };
 
   const stats = [
-    { key: 'verdant.products.v2', label: 'Mahsulotlar', icon: 'box' as const },
-    { key: 'verdant.sales.v1', label: 'Sotuvlar', icon: 'cart' as const },
-    { key: 'verdant.warehouse.batches.v1', label: 'Ishlab chiqarish', icon: 'factory' as const },
-    { key: 'verdant.warehouse.workers.v1', label: 'Ishchilar', icon: 'users' as const },
+    { key: 'verdant.products.v2', label: t('products'), icon: 'box' as const },
+    { key: 'verdant.sales.v1', label: t('sales'), icon: 'cart' as const },
+    { key: 'verdant.warehouse.batches.v1', label: t('warehouse'), icon: 'factory' as const },
+    { key: 'verdant.warehouse.workers.v1', label: t('warehouse'), icon: 'users' as const },
   ].map((s) => {
     const raw = localStorage.getItem(s.key);
     let count = 0;
@@ -130,32 +165,32 @@ function SettingsPage() {
         <header className="rounded-3xl border border-white/70 bg-white/80 p-5 shadow-[0_20px_40px_-18px_rgba(20,60,45,.25)] backdrop-blur-xl md:p-6">
           <p className="text-[10px] font-bold tracking-[0.18em] text-[#a88a50]">SOZLAMALAR</p>
           <h1 className="mt-1 text-[22px] font-semibold tracking-tight text-[#192820] md:text-[26px]">
-            Sozlamalar va ma'lumotlar
+            {t('settingsTitle')}
           </h1>
           <p className="mt-1 text-[12px] text-[#7a867f]">
-            Kompaniya, afzalliklar va zaxira nusxalarni boshqarish
+            {t('settingsSubtitle')}
           </p>
         </header>
 
         {/* Kompaniya */}
-        <Section icon="factory" title="Kompaniya" subtitle="Asosiy ma'lumotlar">
+        <Section icon="factory" title={t('company')} subtitle={t('companyInfo')}>
           <div className="space-y-3">
             <Field
-              label="Kompaniya nomi"
+              label={t('companyName')}
               value={company.name}
               onChange={(v) => setCompany({ ...company, name: v })}
               placeholder="Masalan, Verdant MChJ"
               icon="recycle"
             />
             <Field
-              label="Telefon"
+              label={t('phone')}
               value={company.phone}
               onChange={(v) => setCompany({ ...company, phone: v })}
               placeholder="+998 90 000 00 00"
               icon="users"
             />
             <Field
-              label="Manzil"
+              label={t('address')}
               value={company.address}
               onChange={(v) => setCompany({ ...company, address: v })}
               placeholder="Toshkent sh."
@@ -165,30 +200,30 @@ function SettingsPage() {
         </Section>
 
         {/* Afzalliklar */}
-        <Section icon="settings" title="Afzalliklar" subtitle="Ilova ko'rinishi va bildirishnomalar">
+        <Section icon="settings" title={t('preferences')} subtitle={t('prefsSub')}>
           <div className="space-y-3">
             <ChipsRow
-              label="Til"
+              label={t('language')}
               options={[
                 ['uz', "O'zbek"],
                 ['ru', 'Русский'],
                 ['en', 'English'],
               ]}
-              value={prefs.language}
-              onChange={(v) => setPrefs({ ...prefs, language: v as Prefs['language'] })}
+              value={lang}
+              onChange={handleLang}
             />
             <ChipsRow
-              label="Mavzu"
+              label={t('theme')}
               options={[
-                ['light', 'Yorug\''],
-                ['dark', "Qorong'i"],
-                ['system', 'Tizim'],
+                ['light', t('themeLight')],
+                ['dark', t('themeDark')],
+                ['system', t('themeSystem')],
               ]}
-              value={prefs.theme}
-              onChange={(v) => setPrefs({ ...prefs, theme: v as Prefs['theme'] })}
+              value={theme}
+              onChange={handleTheme}
             />
             <ChipsRow
-              label="Valyuta"
+              label={t('currency')}
               options={[
                 ['UZS', "So'm"],
                 ['USD', 'Dollar'],
@@ -197,22 +232,22 @@ function SettingsPage() {
               onChange={(v) => setPrefs({ ...prefs, currency: v as Prefs['currency'] })}
             />
             <Toggle
-              label="Qarz eslatmalari"
-              hint="Muddati o'tgan qarzlar haqida"
+              label={t('notifyDebt')}
+              hint={t('notifyDebtHint')}
               checked={prefs.notifyDebt}
-              onChange={(v) => setPrefs({ ...prefs, notifyDebt: v })}
+              onChange={handleNotifyDebt}
             />
             <Toggle
-              label="Kunlik hisobot"
-              hint="Har kuni ertalab umumiy statistika"
+              label={t('notifyDaily')}
+              hint={t('notifyDailyHint')}
               checked={prefs.notifyDaily}
-              onChange={(v) => setPrefs({ ...prefs, notifyDaily: v })}
+              onChange={handleNotifyDaily}
             />
           </div>
         </Section>
 
         {/* Ma'lumotlar */}
-        <Section icon="wallet" title="Ma'lumotlar" subtitle="Joriy hajmlar">
+        <Section icon="wallet" title={t('data')} subtitle={t('dataSize')}>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {stats.map((s) => (
               <div key={s.key} className="rounded-2xl bg-white/60 p-3 shadow-[inset_0_1px_rgba(255,255,255,.9)]">
@@ -227,7 +262,7 @@ function SettingsPage() {
         </Section>
 
         {/* Zaxira */}
-        <Section icon="download" title="Zaxira nusxa" subtitle="Eksport va import">
+        <Section icon="download" title={t('backup')} subtitle={t('backupSub')}>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <button
               onClick={exportAll}
@@ -237,8 +272,8 @@ function SettingsPage() {
                 <Icon name="download" size={16} />
               </span>
               <span>
-                <strong className="block text-[12px] text-[#192820]">Eksport (JSON)</strong>
-                <span className="block text-[10px] text-[#87928c]">Barcha ma'lumotlar bitta faylda</span>
+                <strong className="block text-[12px] text-[#192820]">{t('exportBtn')}</strong>
+                <span className="block text-[10px] text-[#87928c]">{t('exportHint')}</span>
               </span>
             </button>
             <button
@@ -249,8 +284,8 @@ function SettingsPage() {
                 <Icon name="arrow" size={16} className="rotate-90" />
               </span>
               <span>
-                <strong className="block text-[12px] text-[#192820]">Import (JSON)</strong>
-                <span className="block text-[10px] text-[#87928c]">Zaxirani tiklash</span>
+                <strong className="block text-[12px] text-[#192820]">{t('importBtn')}</strong>
+                <span className="block text-[10px] text-[#87928c]">{t('importHint')}</span>
               </span>
             </button>
             <input
@@ -268,17 +303,17 @@ function SettingsPage() {
         </Section>
 
         {/* Xavfli zona */}
-        <Section icon="logout" title="Xavfli hudud" subtitle="Qaytarib bo'lmaydigan amal" tone="danger">
+        <Section icon="logout" title={t('danger')} subtitle={t('dangerSub')} tone="danger">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p className="max-w-sm text-[11px] text-[#7a867f]">
-              Barcha mahsulotlar, sotuvlar, hisobotlar va sozlamalar butunlay o'chiriladi.
+              {t('dangerDesc')}
             </p>
             <button
               onClick={() => setConfirmReset(true)}
               className="tap flex items-center gap-2 rounded-2xl bg-gradient-to-br from-[#d86a64] to-[#b84a45] px-4 py-2.5 text-[12px] font-semibold text-white shadow-[0_14px_30px_-14px_rgba(184,74,69,.7)]"
             >
               <Icon name="close" size={14} />
-              Hammasini o'chirish
+              {t('deleteAll')}
             </button>
           </div>
         </Section>
@@ -291,25 +326,19 @@ function SettingsPage() {
       {confirmReset && (
         <div className="fixed inset-0 z-[120] grid place-items-center bg-[#081c16]/55 p-4 backdrop-blur-md">
           <div className="w-full max-w-[360px] rounded-3xl border border-white/60 bg-white/95 p-5 shadow-[0_30px_70px_-20px_rgba(10,40,30,.5)] backdrop-blur-xl">
-            <h3 className="text-[15px] font-semibold text-[#192820]">Hammasini o'chirish?</h3>
+            <h3 className="text-[15px] font-semibold text-[#192820]">{t('confirmTitle')}</h3>
             <p className="mt-1.5 text-[12px] text-[#7a867f]">
-              Bu amalni qaytarib bo'lmaydi. Barcha ma'lumotlar butunlay o'chiriladi.
+              {t('confirmDesc')}
             </p>
             <div className="mt-5 grid grid-cols-2 gap-2.5">
               <button onClick={() => setConfirmReset(false)} className="tap h-11 rounded-2xl border border-[#dfe5de] bg-white text-[12px] font-semibold text-[#4d5c54]">
-                Bekor qilish
+                {t('cancel')}
               </button>
               <button onClick={resetAll} className="tap h-11 rounded-2xl bg-gradient-to-br from-[#d86a64] to-[#b84a45] text-[12px] font-semibold text-white shadow-[0_14px_30px_-14px_rgba(184,74,69,.7)]">
-                O'chirish
+                {t('delete')}
               </button>
             </div>
           </div>
-        </div>
-      )}
-
-      {toast && (
-        <div className="fixed bottom-24 left-1/2 z-[130] -translate-x-1/2 rounded-full bg-[#143f35] px-4 py-2 text-[11px] font-medium text-white shadow-[0_14px_30px_-14px_rgba(18,60,50,.7)]">
-          {toast}
         </div>
       )}
     </div>

@@ -1,5 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router';
 import Icon from './Icons';
+import { useLang } from '#/contexts/LanguageContext';
 
 type IconName =
   | 'grid'
@@ -30,32 +31,33 @@ type IconName =
 
 type NavItem = {
   id: string;
-  label: string;
+  labelKey: 'papers' | 'products' | 'sales' | 'warehouse' | 'reports' | 'settings';
   icon: IconName;
   to: string;
   badge?: number;
 };
 
 const NAV: NavItem[] = [
-  { id: 'qogozlar', label: "Qog'ozlar", icon: 'recycle', to: '/' },
-  { id: 'products', label: 'Mahsulot', icon: 'box', to: '/products' },
-  { id: 'sales', label: 'Sotuv', icon: 'cart', to: '/sales' },
-  { id: 'warehouse', label: 'Ombor', icon: 'warehouse', to: '/warehouse' },
-  { id: 'reports', label: 'Hisobot', icon: 'chart', to: '/reports' },
-  { id: 'settings', label: 'Sozlamalar', icon: 'settings', to: '/settings' },
+  { id: 'qogozlar', labelKey: 'papers', icon: 'recycle', to: '/' },
+  { id: 'products', labelKey: 'products', icon: 'box', to: '/products' },
+  { id: 'sales', labelKey: 'sales', icon: 'cart', to: '/sales' },
+  { id: 'warehouse', labelKey: 'warehouse', icon: 'warehouse', to: '/warehouse' },
+  { id: 'reports', labelKey: 'reports', icon: 'chart', to: '/reports' },
+  { id: 'settings', labelKey: 'settings', icon: 'settings', to: '/settings' },
 ];
 
 const TAB_NAV: NavItem[] = [
-  { id: 'qogozlar', label: "Qog'ozlar", icon: 'recycle', to: '/' },
-  { id: 'products', label: 'Mahsulot', icon: 'box', to: '/products' },
-  { id: 'sales', label: 'Sotuv', icon: 'cart', to: '/sales' },
-  { id: 'reports', label: 'Hisobot', icon: 'chart', to: '/reports' },
-  { id: 'settings', label: 'Sozlama', icon: 'settings', to: '/settings' },
+  { id: 'qogozlar', labelKey: 'papers', icon: 'recycle', to: '/' },
+  { id: 'products', labelKey: 'products', icon: 'box', to: '/products' },
+  { id: 'sales', labelKey: 'sales', icon: 'cart', to: '/sales' },
+  { id: 'reports', labelKey: 'reports', icon: 'chart', to: '/reports' },
+  { id: 'settings', labelKey: 'settings', icon: 'settings', to: '/settings' },
 ];
 
 export default function Sidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const isActive = (to: string) => pathname.startsWith(to);
+  const { t } = useLang();
 
   return (
     <>
@@ -110,7 +112,7 @@ export default function Sidebar() {
                     active ? 'opacity-100 scale-105' : 'opacity-90',
                   ].join(' ')}
                 />
-                <span>{item.label}</span>
+                <span>{t(item.labelKey)}</span>
                 {item.badge ? (
                   <b className="ml-auto grid h-5 min-w-5 place-items-center rounded-lg px-[5px] text-[10px] font-bold text-[#173c32] bg-gradient-to-br from-[#e2c88c] to-[#d4b875] shadow-[inset_0_1px_rgba(255,255,255,0.5),0_2px_6px_rgba(0,0,0,0.12)]">
                     {item.badge}
@@ -166,7 +168,7 @@ export default function Sidebar() {
                         </b>
                       ) : null}
                     </span>
-                    <span className="text-[10px] leading-none tracking-tight">{item.label}</span>
+                    <span className="text-[10px] leading-none tracking-tight">{t(item.labelKey)}</span>
                   </Link>
                 </li>
               );

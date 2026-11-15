@@ -8,6 +8,17 @@
     background: #f4f6f2;
     font-synthesis: none;
   }
+
+  /* ── Dark mode overrides ── */
+  :root.dark {
+    color: #e2ede8;
+    background: #0d1f19;
+  }
+
+  :root.dark body {
+    background: #0d1f19;
+  }
+
   body {
     min-width: 320px;
     min-height: 100vh;
@@ -21,8 +32,51 @@
   }
 }
 
+/* Dark mode page backgrounds */
+:root.dark .bg-\[\#eef3ec\] {
+  background-color: #101e18 !important;
+}
+:root.dark .bg-white\/80,
+:root.dark .bg-white\/70,
+:root.dark .bg-white\/60,
+:root.dark .bg-white\/90 {
+  background-color: rgba(22, 40, 32, 0.85) !important;
+}
+:root.dark .border-white\/70 {
+  border-color: rgba(255, 255, 255, 0.08) !important;
+}
+:root.dark .border-white\/80 {
+  border-color: rgba(255, 255, 255, 0.07) !important;
+}
+:root.dark .text-\[\#192820\] { color: #d4ede4 !important; }
+:root.dark .text-\[\#14261f\] { color: #c8e6da !important; }
+:root.dark .text-\[\#4d5c54\] { color: #8fb0a0 !important; }
+:root.dark .text-\[\#7a867f\] { color: #6e9080 !important; }
+:root.dark .text-\[\#87928c\] { color: #627a70 !important; }
+:root.dark .text-\[\#3a4a42\] { color: #9bbfae !important; }
+:root.dark .bg-\[\#eaf5ef\] { background-color: #1a3328 !important; }
+:root.dark .bg-\[\#eaf7f1\] { background-color: #182e24 !important; }
+:root.dark .bg-\[\#ebf2f8\] { background-color: #182434 !important; }
+:root.dark .bg-\[\#fdecea\] { background-color: #3a1a18 !important; }
+:root.dark input {
+  color: #d4ede4;
+}
+:root.dark input::placeholder {
+  color: #4a6659;
+}
+
 * {
   scrollbar-width: thin;
   scrollbar-color: #ccd5ce transparent;
+}
+
+:root.dark * {
+  scrollbar-color: #2a4a3a transparent;
+}
+
+/* Toast animation */
+@keyframes fadeSlideUp {
+  from { opacity: 0; transform: translateY(12px) scale(0.95); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
