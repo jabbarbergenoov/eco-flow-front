@@ -2,34 +2,12 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icons';
 import { useDrawer } from '../components/DrawerProvider';
+import { useToast } from '../contexts/ToastContext';
+import { api, type Product, type Sale } from '../lib/api';
 
 export const Route = createFileRoute('/sales')({ component: SalesPage });
 
-type Product = {
-  id: string;
-  name: string;
-  category: string;
-  price: number;
-  createdAt: string;
-};
-
 type SaleKind = 'sale' | 'debt';
-
-type Sale = {
-  id: string;
-  kind: SaleKind;
-  clientName: string;
-  clientPhone: string;
-  productId: string;
-  productName: string;
-  price: number;
-  qty: number;
-  total: number;
-  createdAt: string;
-};
-
-const PRODUCTS_KEY = 'verdant.products.v2';
-const SALES_KEY = 'verdant.sales.v1';
 
 const fmtSum = (n: number) =>
   new Intl.NumberFormat('uz-UZ', { maximumFractionDigits: 0 }).format(n);
@@ -43,45 +21,34 @@ const fmtDate = (iso: string) =>
     minute: '2-digit',
   }).format(new Date(iso));
 
-function loadProducts(): Product[] {
-  try {
-    const raw = localStorage.getItem(PRODUCTS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-function loadSales(): Sale[] {
-  try {
-    const raw = localStorage.getItem(SALES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
 function SalesPage() {
   const { openDrawer, closeDrawer } = useDrawer();
+  const { showToast } = useToast();
   const [products, setProducts] = useState<Product[]>([]);
   const [sales, setSales] = useState<Sale[]>([]);
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState<SaleKind>('sale');
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
-  useEffect(() => {
-    setProducts(loadProducts());
-    setSales(loadSales());
-  }, []);
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const [prods, s] = await Promise.all([
+        api.products.getAll(),
+        api.sales.getAll(),
+      ]);
+      setProducts(prods);
+      setSales(s);
+    } catch (err: any) {
+      showToast(err.message || "Ma'lumotlarni yuklashda xatolik", 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    try {
-      localStorage.setItem(SALES_KEY, JSON.stringify(sales));
-    } catch {}
-  }, [sales]);
+    loadData();
+  }, []);
 
   const list = useMemo(
     () => sales.filter((s) => s.kind === tab),
@@ -95,6 +62,20 @@ function SalesPage() {
     const debtCount = sales.filter((s) => s.kind === 'debt').length;
     return { saleTotal, debtTotal, saleCount, debtCount };
   }, [sales]);
+
+  const handleCreate = async (data: Parameters<typeof api.sales.create>[0]) => {
+    try {
+      const created = await api.sales.create(data);
+      setSales((prev) => [created, ...prev]);
+      closeDrawer();
+      showToast(
+        data.kind === 'debt' ? "Qarzga sotuv qo'shildi!" : "Sotuv qo'shildi!",
+        'success'
+      );
+    } catch (err: any) {
+      showToast(err.message || 'Saqlashda xatolik', 'error');
+    }
+  };
 
   const openCreate = (kind: SaleKind) => {
     if (products.length === 0) {
@@ -118,24 +99,33 @@ function SalesPage() {
       <SaleForm
         kind={kind}
         products={products}
-        onSave={(s) => {
-          setSales((prev) => [s, ...prev]);
-          closeDrawer();
-        }}
+        onSave={handleCreate}
       />,
       kind === 'sale' ? 'Oddiy sotuv' : 'Qarzga sotuv',
     );
   };
 
-  const removeSale = (id: string) => {
-    setSales((prev) => prev.filter((s) => s.id !== id));
-    setConfirmId(null);
+  const removeSale = async (id: string) => {
+    try {
+      await api.sales.delete(id);
+      setSales((prev) => prev.filter((s) => s.id !== id));
+      setConfirmId(null);
+      showToast("Yozuv o'chirildi", 'info');
+    } catch (err: any) {
+      showToast(err.message || "O'chirishda xatolik", 'error');
+    }
   };
 
-  const markPaid = (id: string) => {
-    setSales((prev) =>
-      prev.map((s) => (s.id === id ? { ...s, kind: 'sale' } : s)),
-    );
+  const markPaid = async (id: string) => {
+    try {
+      const updated = await api.sales.markPaid(id);
+      setSales((prev) =>
+        prev.map((s) => (s.id === id ? updated : s)),
+      );
+      showToast("Qarz to'landi deb belgilandi!", 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Xatolik yuz berdi', 'error');
+    }
   };
 
   return (
@@ -210,7 +200,11 @@ function SalesPage() {
           />
         </div>
 
-        {list.length === 0 ? (
+        {loading ? (
+          <div className="mt-4 rounded-3xl border border-white/70 bg-white/60 p-12 text-center text-[13px] text-[#87928c]">
+            Sotuvlar yuklanmoqda...
+          </div>
+        ) : list.length === 0 ? (
           <div className="mt-4 grid place-items-center rounded-3xl border border-dashed border-[#dfe5de] bg-white/80 p-10 text-center backdrop-blur-md">
             <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[#eaf5ef] text-[#18855f]">
               <Icon name={tab === 'sale' ? 'cart' : 'credit'} size={26} />
@@ -395,7 +389,16 @@ function SaleForm({
 }: {
   kind: SaleKind;
   products: Product[];
-  onSave: (s: Sale) => void;
+  onSave: (s: {
+    kind: SaleKind;
+    clientName: string;
+    clientPhone: string;
+    productId: string;
+    productName: string;
+    price: number;
+    qty: number;
+    total: number;
+  }) => void;
 }) {
   const [clientName, setClientName] = useState('');
   const [clientPhone, setClientPhone] = useState('');
@@ -419,7 +422,6 @@ function SaleForm({
     setTouched(true);
     if (!valid || !selected) return;
     onSave({
-      id: crypto.randomUUID(),
       kind,
       clientName: clientName.trim(),
       clientPhone: clientPhone.trim(),
@@ -428,12 +430,11 @@ function SaleForm({
       price: selected.price,
       qty: qtyNum,
       total,
-      createdAt: new Date().toISOString(),
     });
   };
 
   return (
-    <div className="space-y-4 pb-2">
+    <div className="space-y-4 pb-2 font-[Inter,ui-sans-serif,system-ui,sans-serif]">
       <div
         className={[
           'flex items-center gap-2 rounded-2xl px-3 py-2 text-[11px] font-semibold',

@@ -2,16 +2,10 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icons';
 import { useDrawer } from '../components/DrawerProvider';
+import { useToast } from '../contexts/ToastContext';
+import { api, type Product } from '../lib/api';
 
 export const Route = createFileRoute('/products')({ component: ProductsPage });
-
-type Product = {
-  id: string;
-  name: string;
-  category: 'toilet' | 'napkin' | 'towel' | 'office' | 'other';
-  price: number;
-  createdAt: string;
-};
 
 const CATEGORIES: { id: Product['category']; label: string; accent: string }[] = [
   { id: 'toilet', label: "Tualet qog'ozi", accent: '#20a477' },
@@ -24,41 +18,30 @@ const CATEGORIES: { id: Product['category']; label: string; accent: string }[] =
 const fmtSum = (n: number) =>
   new Intl.NumberFormat('uz-UZ', { maximumFractionDigits: 0 }).format(n);
 
-const STORAGE_KEY = 'verdant.products.v2';
-
-const seed: Product[] = [
-  { id: 'p1', name: "Tualet qog'ozi «Soft 3»", category: 'toilet', price: 12000, createdAt: new Date().toISOString() },
-  { id: 'p2', name: 'Salfetka «Eco Dry»', category: 'napkin', price: 8500, createdAt: new Date().toISOString() },
-  { id: 'p3', name: "Qog'oz sochiq «Kraft»", category: 'towel', price: 21000, createdAt: new Date().toISOString() },
-];
-
-function loadProducts(): Product[] {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return seed;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : seed;
-  } catch {
-    return seed;
-  }
-}
-
 function ProductsPage() {
   const { openDrawer, closeDrawer } = useDrawer();
+  const { showToast } = useToast();
   const [items, setItems] = useState<Product[]>([]);
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | Product['category']>('all');
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
-  useEffect(() => {
-    setItems(loadProducts());
-  }, []);
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const data = await api.products.getAll();
+      setItems(data);
+    } catch (err: any) {
+      showToast(err.message || 'Mahsulotlarni yuklashda xatolik', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    } catch {}
-  }, [items]);
+    loadData();
+  }, []);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -69,21 +52,33 @@ function ProductsPage() {
     });
   }, [items, query, filter]);
 
-  const openCreate = () => {
-    openDrawer(
-      <ProductForm
-        onSave={(p) => {
-          setItems((prev) => [p, ...prev]);
-          closeDrawer();
-        }}
-      />,
-      'Yangi mahsulot',
-    );
+  const handleSave = async (data: { name: string; category: Product['category']; price: number }) => {
+    try {
+      const created = await api.products.create(data);
+      setItems((prev) => [created, ...prev]);
+      closeDrawer();
+      showToast("Mahsulot muvaffaqiyatli qo'shildi!", 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Saqlashda xatolik', 'error');
+    }
   };
 
-  const removeProduct = (id: string) => {
-    setItems((prev) => prev.filter((p) => p.id !== id));
-    setConfirmId(null);
+  const removeProduct = async (id: string) => {
+    try {
+      await api.products.delete(id);
+      setItems((prev) => prev.filter((p) => p.id !== id));
+      setConfirmId(null);
+      showToast("Mahsulot o'chirildi", 'info');
+    } catch (err: any) {
+      showToast(err.message || "O'chirishda xatolik", 'error');
+    }
+  };
+
+  const openCreate = () => {
+    openDrawer(
+      <ProductForm onSave={handleSave} />,
+      'Yangi mahsulot',
+    );
   };
 
   return (
@@ -149,7 +144,11 @@ function ProductsPage() {
           </div>
         </div>
 
-        {filtered.length === 0 ? (
+        {loading ? (
+          <div className="mt-4 rounded-3xl border border-white/70 bg-white/60 p-12 text-center text-[13px] text-[#87928c]">
+            Mahsulotlar yuklanmoqda...
+          </div>
+        ) : filtered.length === 0 ? (
           <div className="mt-4 grid place-items-center rounded-3xl border border-dashed border-[#dfe5de] bg-white/80 p-10 text-center backdrop-blur-md">
             <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[#eaf5ef] text-[#18855f]">
               <Icon name="box" size={26} />
@@ -175,7 +174,7 @@ function ProductsPage() {
         ) : (
           <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((p) => {
-              const cat = CATEGORIES.find((c) => c.id === p.category)!;
+              const cat = CATEGORIES.find((c) => c.id === p.category) || CATEGORIES[0];
               return (
                 <li
                   key={p.id}
@@ -261,7 +260,7 @@ function FilterChip({
   );
 }
 
-function ProductForm({ onSave }: { onSave: (p: Product) => void }) {
+function ProductForm({ onSave }: { onSave: (p: { name: string; category: Product['category']; price: number }) => void }) {
   const [name, setName] = useState('');
   const [category, setCategory] = useState<Product['category']>('toilet');
   const [price, setPrice] = useState('');
@@ -274,16 +273,14 @@ function ProductForm({ onSave }: { onSave: (p: Product) => void }) {
     setTouched(true);
     if (!valid) return;
     onSave({
-      id: crypto.randomUUID(),
       name: name.trim(),
       category,
       price: priceNum,
-      createdAt: new Date().toISOString(),
     });
   };
 
   return (
-    <div className="space-y-4 pb-2">
+    <div className="space-y-4 pb-2 font-[Inter,ui-sans-serif,system-ui,sans-serif]">
       <label className="block">
         <span className="block text-[10px] font-semibold uppercase tracking-[0.1em] text-[#4d5c54]">
           Nomi

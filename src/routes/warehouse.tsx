@@ -2,27 +2,10 @@ import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icons';
 import { useDrawer } from '../components/DrawerProvider';
+import { useToast } from '../contexts/ToastContext';
+import { api, type Product, type Worker, type Batch } from '../lib/api';
 
 export const Route = createFileRoute('/warehouse')({ component: WarehousePage });
-
-type Product = { id: string; name: string; category: string; price: number; createdAt: string };
-type Worker = { id: string; name: string; ratePerBlock: number };
-type BatchWorker = { workerId: string; name: string; rate: number; blocks: number };
-type Batch = {
-  id: string;
-  date: string;
-  productId: string;
-  productName: string;
-  blocks: number;
-  pricePerBlock: number;
-  workers: BatchWorker[];
-  materials: number;
-  createdAt: string;
-};
-
-const BATCH_KEY = 'verdant.warehouse.batches.v1';
-const WORKERS_KEY = 'verdant.warehouse.workers.v1';
-const PRODUCTS_KEY = 'verdant.products.v2';
 
 const fmtSum = (n: number) =>
   new Intl.NumberFormat('uz-UZ', { maximumFractionDigits: 0 }).format(n);
@@ -32,75 +15,103 @@ const fmtDate = (iso: string) =>
   );
 const todayKey = () => new Date().toISOString().slice(0, 10);
 
-const defaultWorkers: Worker[] = [
-  { id: 'w1', name: 'Aziz', ratePerBlock: 400 },
-];
-
-function load<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return (Array.isArray(parsed) ? parsed : fallback) as T;
-  } catch {
-    return fallback;
-  }
-}
-
 function WarehousePage() {
   const { openDrawer, closeDrawer } = useDrawer();
-  const [workers, setWorkers] = useState<Worker[]>(defaultWorkers);
+  const { showToast } = useToast();
+  const [workers, setWorkers] = useState<Worker[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
+  const [loading, setLoading] = useState(true);
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
+  const loadData = async () => {
+    try {
+      setLoading(true);
+      const [w, p, b] = await Promise.all([
+        api.warehouse.getWorkers(),
+        api.products.getAll(),
+        api.warehouse.getBatches(),
+      ]);
+      setWorkers(w);
+      setProducts(p);
+      setBatches(b);
+    } catch (err: any) {
+      showToast(err.message || 'Yuklashda xatolik', 'error');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    setWorkers(load<Worker[]>(WORKERS_KEY, defaultWorkers));
-    setProducts(load<Product[]>(PRODUCTS_KEY, []));
-    setBatches(load<Batch[]>(BATCH_KEY, []));
+    loadData();
   }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(WORKERS_KEY, JSON.stringify(workers));
-    } catch {}
-  }, [workers]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(BATCH_KEY, JSON.stringify(batches));
-    } catch {}
-  }, [batches]);
 
   const totals = useMemo(() => {
     const blocks = batches.reduce((s, b) => s + b.blocks, 0);
     const revenue = batches.reduce((s, b) => s + b.blocks * b.pricePerBlock, 0);
     const payroll = batches.reduce(
-      (s, b) => s + b.workers.reduce((x, w) => x + w.rate * w.blocks, 0),
+      (s, b) => s + (b.workers || []).reduce((x, w) => x + w.rate * w.blocks, 0),
       0,
     );
     const materials = batches.reduce((s, b) => s + b.materials, 0);
     return { blocks, revenue, payroll, materials, profit: revenue - payroll - materials };
   }, [batches]);
 
+  const handleSaveBatch = async (batchData: Parameters<typeof api.warehouse.createBatch>[0]) => {
+    try {
+      const created = await api.warehouse.createBatch(batchData);
+      setBatches((prev) => [created, ...prev]);
+      closeDrawer();
+      showToast("Ishlab chiqarish saqlandi!", 'success');
+    } catch (err: any) {
+      showToast(err.message || 'Saqlashda xatolik', 'error');
+    }
+  };
+
+  const handleCreateWorker = async (w: { name: string; ratePerBlock: number }) => {
+    try {
+      const created = await api.warehouse.createWorker(w);
+      setWorkers((prev) => [...prev, created]);
+      showToast("Yangi ishchi qo'shildi", 'success');
+      return created;
+    } catch (err: any) {
+      showToast(err.message || "Ishchi qo'shishda xatolik", 'error');
+      throw err;
+    }
+  };
+
+  const handleDeleteWorker = async (id: string) => {
+    try {
+      await api.warehouse.deleteWorker(id);
+      setWorkers((prev) => prev.filter((w) => w.id !== id));
+      showToast("Ishchi o'chirildi", 'info');
+    } catch (err: any) {
+      showToast(err.message || "O'chirishda xatolik", 'error');
+    }
+  };
+
   const openCreate = () => {
     openDrawer(
       <BatchForm
         products={products}
         workers={workers}
-        onSaveBatch={(b) => {
-          setBatches((prev) => [b, ...prev]);
-          closeDrawer();
-        }}
-        onWorkersChange={setWorkers}
+        onSaveBatch={handleSaveBatch}
+        onCreateWorker={handleCreateWorker}
+        onDeleteWorker={handleDeleteWorker}
       />,
       "Kunlik ishlab chiqarish",
     );
   };
 
-  const removeBatch = (id: string) => {
-    setBatches((prev) => prev.filter((b) => b.id !== id));
-    setConfirmId(null);
+  const removeBatch = async (id: string) => {
+    try {
+      await api.warehouse.deleteBatch(id);
+      setBatches((prev) => prev.filter((b) => b.id !== id));
+      setConfirmId(null);
+      showToast("Yozuv o'chirildi", 'info');
+    } catch (err: any) {
+      showToast(err.message || "O'chirishda xatolik", 'error');
+    }
   };
 
   return (
@@ -143,7 +154,11 @@ function WarehousePage() {
           </div>
         </header>
 
-        {batches.length === 0 ? (
+        {loading ? (
+          <div className="mt-4 rounded-3xl border border-white/70 bg-white/60 p-12 text-center text-[13px] text-[#87928c]">
+            Ishlab chiqarish ma'lumotlari yuklanmoqda...
+          </div>
+        ) : batches.length === 0 ? (
           <div className="mt-4 grid place-items-center rounded-3xl border border-dashed border-[#dfe5de] bg-white/80 p-10 text-center backdrop-blur-md">
             <div className="grid h-14 w-14 place-items-center rounded-2xl bg-[#eaf5ef] text-[#18855f]">
               <Icon name="factory" size={26} />
@@ -164,7 +179,7 @@ function WarehousePage() {
           <ul className="mt-4 space-y-3">
             {batches.map((b) => {
               const revenue = b.blocks * b.pricePerBlock;
-              const payroll = b.workers.reduce((s, w) => s + w.rate * w.blocks, 0);
+              const payroll = (b.workers || []).reduce((s, w) => s + w.rate * w.blocks, 0);
               const profit = revenue - payroll - b.materials;
               return (
                 <li
@@ -206,26 +221,28 @@ function WarehousePage() {
                     />
                   </div>
 
-                  <div className="mt-3 rounded-xl bg-white/60 p-3">
-                    <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#87928c]">
-                      Ishchilar
-                    </p>
-                    <ul className="space-y-1">
-                      {b.workers.map((w) => (
-                        <li key={w.workerId} className="flex items-center justify-between text-[11px]">
-                          <span className="text-[#25342d]">
-                            {w.name}{' '}
-                            <span className="text-[#87928c]">
-                              · {w.blocks} blok × {fmtSum(w.rate)} so'm
+                  {(b.workers && b.workers.length > 0) && (
+                    <div className="mt-3 rounded-xl bg-white/60 p-3">
+                      <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#87928c]">
+                        Ishchilar
+                      </p>
+                      <ul className="space-y-1">
+                        {b.workers.map((w, idx) => (
+                          <li key={w.workerId || idx} className="flex items-center justify-between text-[11px]">
+                            <span className="text-[#25342d]">
+                              {w.name}{' '}
+                              <span className="text-[#87928c]">
+                                · {w.blocks} blok × {fmtSum(w.rate)} so'm
+                              </span>
                             </span>
-                          </span>
-                          <strong className="text-[#14503d]">
-                            {fmtSum(w.rate * w.blocks)} so'm
-                          </strong>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
+                            <strong className="text-[#14503d]">
+                              {fmtSum(w.rate * w.blocks)} so'm
+                            </strong>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -296,12 +313,14 @@ function BatchForm({
   products,
   workers,
   onSaveBatch,
-  onWorkersChange,
+  onCreateWorker,
+  onDeleteWorker,
 }: {
   products: Product[];
   workers: Worker[];
-  onSaveBatch: (b: Batch) => void;
-  onWorkersChange: (w: Worker[]) => void;
+  onSaveBatch: (b: Parameters<typeof api.warehouse.createBatch>[0]) => void;
+  onCreateWorker: (w: { name: string; ratePerBlock: number }) => Promise<Worker>;
+  onDeleteWorker: (id: string) => void;
 }) {
   const [date, setDate] = useState(todayKey());
   const [productId, setProductId] = useState<string>(products[0]?.id ?? '');
@@ -315,7 +334,7 @@ function BatchForm({
   );
   const [newWorkerName, setNewWorkerName] = useState('');
   const [newWorkerRate, setNewWorkerRate] = useState('400');
-  const [touched, setTouched] = useState(false);
+  const [savingWorker, setSavingWorker] = useState(false);
 
   const product = products.find((p) => p.id === productId);
 
@@ -344,53 +363,46 @@ function BatchForm({
     setWorkerRows((prev) => prev.map((w) => (w.workerId === id ? { ...w, rate: n } : w)));
   };
 
-  const persistWorkers = (rows: typeof workerRows) => {
-    onWorkersChange(
-      rows.map((r) => ({ id: r.workerId, name: r.name, ratePerBlock: r.rate })),
-    );
-  };
-
-  const addWorker = () => {
+  const addWorker = async () => {
     const name = newWorkerName.trim();
     const rate = Math.max(0, Number(newWorkerRate.replace(/\D/g, '')) || 0);
     if (name.length < 2 || rate <= 0) return;
-    const newWorker: Worker = { id: crypto.randomUUID(), name, ratePerBlock: rate };
-    onWorkersChange([...workers, newWorker]);
-    const next = [
-      ...workerRows,
-      { workerId: newWorker.id, name: newWorker.name, rate: newWorker.ratePerBlock, blocks: 0 },
-    ];
-    setWorkerRows(next);
-    setNewWorkerName('');
-    setNewWorkerRate('400');
+    try {
+      setSavingWorker(true);
+      const newWorker = await onCreateWorker({ name, ratePerBlock: rate });
+      setWorkerRows((prev) => [
+        ...prev,
+        { workerId: newWorker.id, name: newWorker.name, rate: newWorker.ratePerBlock, blocks: 0 },
+      ]);
+      setNewWorkerName('');
+      setNewWorkerRate('400');
+    } catch {} finally {
+      setSavingWorker(false);
+    }
   };
 
   const removeWorker = (id: string) => {
-    onWorkersChange(workers.filter((w) => w.id !== id));
+    onDeleteWorker(id);
     setWorkerRows((prev) => prev.filter((w) => w.workerId !== id));
   };
 
   const submit = () => {
-    setTouched(true);
     if (!valid || !product) return;
-    persistWorkers(workerRows);
     onSaveBatch({
-      id: crypto.randomUUID(),
-      date,
+      date: new Date(date).toISOString(),
       productId: product.id,
       productName: product.name,
       blocks: blocksNum,
       pricePerBlock: priceNum,
+      materials: materialsNum,
       workers: workerRows
         .filter((w) => w.blocks > 0)
         .map((w) => ({ workerId: w.workerId, name: w.name, rate: w.rate, blocks: w.blocks })),
-      materials: materialsNum,
-      createdAt: new Date().toISOString(),
     });
   };
 
   return (
-    <div className="space-y-4 pb-2">
+    <div className="space-y-4 pb-2 font-[Inter,ui-sans-serif,system-ui,sans-serif]">
       {products.length === 0 ? (
         <div className="rounded-2xl bg-[#fbf3e3] p-4 text-center text-[11px] text-[#8a6b35]">
           Mahsulotlar mavjud emas. Avval «Mahsulotlar» bo'limida mahsulot qo'shing.
@@ -554,7 +566,7 @@ function BatchForm({
           </div>
           <button
             onClick={addWorker}
-            disabled={newWorkerName.trim().length < 2}
+            disabled={savingWorker || newWorkerName.trim().length < 2}
             className="tap grid h-9 w-9 flex-none place-items-center rounded-lg bg-[#19916a] text-white shadow-[0_6px_14px_-6px_rgba(25,145,106,.6)] disabled:opacity-40"
             aria-label="Ishchi qo'shish"
           >
