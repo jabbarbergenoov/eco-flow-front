@@ -56,7 +56,8 @@ const TAB_NAV: NavItem[] = [
 
 export default function Sidebar() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const isActive = (to: string) => pathname.startsWith(to);
+  const isActive = (to: string) =>
+    to === '/' ? pathname === '/' : pathname === to || pathname.startsWith(to + '/');
   const { t } = useLang();
 
   return (

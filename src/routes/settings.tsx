@@ -225,8 +225,7 @@ function SettingsPage() {
             <ChipsRow
               label={t('currency')}
               options={[
-                ['UZS', "So'm"],
-                ['USD', 'Dollar'],
+                ['UZS', "So'm (UZS)"],
               ]}
               value={prefs.currency}
               onChange={(v) => setPrefs({ ...prefs, currency: v as Prefs['currency'] })}

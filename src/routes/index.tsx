@@ -98,8 +98,8 @@ function Home() {
               <strong className="mt-1 block text-[18px] text-[#0f4b39]">{fmt(totals.kgSum)} kg</strong>
             </div>
             <div className="rounded-2xl bg-gradient-to-br from-[#fbf3e3] to-[#f2e2bf] px-4 py-3">
-              <span className="block text-[10px] uppercase tracking-[0.1em] text-[#8a6b35]">Jami summa</span>
-              <strong className="mt-1 block text-[18px] text-[#6f5019]">{fmt(totals.sum)} $</strong>
+              <span className="block text-[10px] uppercase tracking-[0.1em] text-[#8a6b35]">Jami to'langan (chiqim)</span>
+              <strong className="mt-1 block text-[18px] text-[#6f5019]">{fmt(totals.sum)} so'm</strong>
             </div>
           </div>
         </header>
@@ -149,12 +149,12 @@ function Home() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-[13px] font-semibold text-[#192820]">{r.label}</p>
                       <p className="mt-0.5 text-[10.5px] text-[#87928c]">
-                        {fmtDate(r.date)} · ${r.pricePerTon}/t
+                        {fmtDate(r.date)} · {fmt(r.pricePerTon)} so'm/t
                       </p>
                     </div>
                     <div className="text-right">
                       <strong className="block text-[14px] text-[#14503d]">{fmt(r.kg)} kg</strong>
-                      <span className="mt-0.5 block text-[11px] text-[#8a6b35]">{fmt(r.total)} $</span>
+                      <span className="mt-0.5 block text-[11px] text-[#8a6b35]">{fmt(r.total)} so'm</span>
                     </div>
                     <button
                       onClick={() => setDeletingId(r.id)}

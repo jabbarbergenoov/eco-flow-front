@@ -1,7 +1,14 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
 import Icon from '../components/Icons';
-import { api, type ReportSummary, type TopProduct, type TopClient, type WorkerStat } from '../lib/api';
+import {
+  api,
+  type ReportSummary,
+  type TopProduct,
+  type TopClient,
+  type WorkerStat,
+  type Receipt,
+} from '../lib/api';
 
 export const Route = createFileRoute('/reports')({ component: ReportsPage });
 
@@ -16,11 +23,8 @@ const CATEGORY_SPLIT = [
 ];
 
 const fmt = (n: number) => new Intl.NumberFormat('uz-UZ').format(Math.round(n));
-const fmtShort = (n: number) => {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}k`;
-  return String(Math.round(n));
-};
+const fmtDate = (iso: string) =>
+  new Intl.DateTimeFormat('uz-UZ', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(iso));
 
 /* ---------- Komponentlar ---------- */
 
@@ -184,6 +188,7 @@ function ReportsPage() {
   const [topProducts, setTopProducts] = useState<TopProduct[]>([]);
   const [topClients, setTopClients] = useState<TopClient[]>([]);
   const [workers, setWorkers] = useState<WorkerStat[]>([]);
+  const [receipts, setReceipts] = useState<Receipt[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -191,15 +196,18 @@ function ReportsPage() {
     const fetchData = async () => {
       try {
         setLoading(true);
-        const [sum, rev, prods, clients, wStats] = await Promise.all([
+        const [sum, rev, prods, clients, wStats, allReceipts] = await Promise.all([
           api.reports.getSummary(period),
           api.reports.getRevenueSeries(period),
           api.reports.getTopProducts(5),
           api.reports.getTopClients(5),
           api.reports.getWorkersStats(),
+          api.receipts.getAll().catch(() => [] as Receipt[]),
         ]);
         if (!active) return;
         setSummary(sum);
+        setReceipts(allReceipts);
+
         // Transform series data to chart format
         const chartSeries = rev.map((item) => ({
           label: item.date.slice(5),
@@ -231,6 +239,39 @@ function ReportsPage() {
     };
   }, [period]);
 
+  // Filter receipts by current selected period
+  const periodReceipts = useMemo(() => {
+    const days = period === '7d' ? 7 : period === '30d' ? 30 : 90;
+    const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+    return receipts.filter((r) => {
+      const d = new Date(r.date || r.createdAt || '');
+      return !isNaN(d.getTime()) ? d >= cutoff : true;
+    });
+  }, [receipts, period]);
+
+  const receiptsSpentFromList = useMemo(
+    () => periodReceipts.reduce((s, r) => s + (r.total || 0), 0),
+    [periodReceipts],
+  );
+  const receiptsKgFromList = useMemo(
+    () => periodReceipts.reduce((s, r) => s + (r.kg || 0), 0),
+    [periodReceipts],
+  );
+
+  // Spent on raw paper from receipts (/api/receipts)
+  const spentOnReceipts = summary?.receiptsTotal ?? receiptsSpentFromList;
+  const receiptsKg = summary?.receiptsKg ?? receiptsKgFromList;
+  const receiptsCount = summary?.receiptsCount ?? periodReceipts.length;
+
+  const revenue = (summary?.salesTotal ?? 0) + (summary?.debtTotal ?? 0) || (summary?.revenue ?? 0);
+  const workerCosts = summary?.workerCosts ?? summary?.totalWorkerCost ?? 0;
+  const materials = summary?.materials ?? summary?.totalMaterials ?? 0;
+
+  // Net profit (Foyda = Tushum - Qog'oz xaridi - Ish haqi - Materiallar)
+  const realProfit = summary?.receiptsTotal !== undefined
+    ? summary.profit
+    : revenue - spentOnReceipts - workerCosts - materials;
+
   const maxTop = useMemo(() => Math.max(1, ...topProducts.map((p) => p.totalRevenue)), [topProducts]);
 
   return (
@@ -251,7 +292,7 @@ function ReportsPage() {
                 Analitika va statistika
               </h1>
               <p className="mt-1 text-[12px] text-[#7a867f]">
-                Sotuv, qarz, ishlab chiqarish va mijozlar bo'yicha umumiy ko'rinish
+                Tushum, qog'oz xarajatlari (chiqim), qarzlar va sof foyda hisoboti
               </p>
             </div>
             <div className="flex items-center gap-1.5 rounded-2xl border border-white/70 bg-white/60 p-1 shadow-[inset_0_1px_rgba(255,255,255,.9)]">
@@ -279,21 +320,21 @@ function ReportsPage() {
           </div>
         </header>
 
-        {/* KPI */}
+        {/* KPI: Kirim, Qog'oz xaridi (Chiqim), Qarz va Sof Foyda */}
         <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
           <KPI
             label="Umumiy tushum"
-            value={`${fmt(summary?.revenue ?? 0)} so'm`}
-            delta="+12.4%"
+            value={`${fmt(revenue)} so'm`}
+            delta={`${summary?.salesCount ?? 0} ta sotuv`}
             tone="green"
             icon="wallet"
           />
           <KPI
-            label="Oddiy sotuv"
-            value={`${summary?.salesCount ?? 0} ta`}
-            delta="+8.1%"
-            tone="blue"
-            icon="cart"
+            label="Qog'oz xaridi (chiqim)"
+            value={`-${fmt(spentOnReceipts)} so'm`}
+            delta={`${receiptsCount} ta qabul · ${fmt(receiptsKg)} kg`}
+            tone="red"
+            icon="recycle"
           />
           <KPI
             label="Qarz summasi"
@@ -304,11 +345,62 @@ function ReportsPage() {
           />
           <KPI
             label="Sof foyda"
-            value={`${fmt(summary?.profit ?? 0)} so'm`}
-            delta={summary?.profit && summary.profit >= 0 ? '+Foyda' : '-Zarar'}
-            tone="green"
+            value={`${fmt(realProfit)} so'm`}
+            delta={realProfit >= 0 ? '+Foyda (musbat)' : '-Zarar (manfiy)'}
+            tone={realProfit >= 0 ? 'green' : 'red'}
             icon="chart"
           />
+        </section>
+
+        {/* Moliyaviy balans (Kirim & Chiqim tafsiloti) */}
+        <section className="mt-4 rounded-3xl border border-white/70 bg-white/80 p-4 shadow-[0_20px_40px_-18px_rgba(20,60,45,.25)] backdrop-blur-xl md:p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-[13px] font-semibold text-[#192820]">Moliyaviy balans (Kirim va Chiqimlar)</h2>
+              <p className="mt-0.5 text-[10px] text-[#87928c]">
+                Daromaddan barcha sarflangan pullar (qog'oz xaridi, ish haqi, materiallar) ayirib hisoblanadi
+              </p>
+            </div>
+            <span className="grid h-8 w-8 place-items-center rounded-xl bg-[#eaf7f1] text-[#14503d]">
+              <Icon name="wallet" size={16} />
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="rounded-2xl bg-white/60 p-3.5 border border-white/80">
+              <span className="text-[10px] uppercase font-semibold text-[#20a477]">1. Jami tushum (Kirim)</span>
+              <strong className="mt-1 block text-[16px] text-[#0f4b39]">+{fmt(revenue)} so'm</strong>
+              <span className="text-[10px] text-[#87928c]">Sotuvlar va qarzlar</span>
+            </div>
+            <div className="rounded-2xl bg-[#fdecea]/60 p-3.5 border border-[#fadbd8]">
+              <span className="text-[10px] uppercase font-semibold text-[#b84a45]">2. Qog'oz xaridi (Chiqim)</span>
+              <strong className="mt-1 block text-[16px] text-[#942f2b]">-{fmt(spentOnReceipts)} so'm</strong>
+              <span className="text-[10px] text-[#87928c]">{fmt(receiptsKg)} kg xom-ashyo qabul qilingan</span>
+            </div>
+            <div className="rounded-2xl bg-[#fbf3e3]/70 p-3.5 border border-[#f2e2bf]">
+              <span className="text-[10px] uppercase font-semibold text-[#8a6b35]">3. Ish haqi & Material</span>
+              <strong className="mt-1 block text-[16px] text-[#6f5019]">-{fmt(workerCosts + materials)} so'm</strong>
+              <span className="text-[10px] text-[#87928c]">Ishchilar: {fmt(workerCosts)} · Material: {fmt(materials)}</span>
+            </div>
+            <div className={[
+              'rounded-2xl p-3.5 border',
+              realProfit >= 0 ? 'bg-[#eaf7f1] border-[#c7ebd9]' : 'bg-[#fdecea] border-[#f8c5c1]',
+            ].join(' ')}>
+              <span className={[
+                'text-[10px] uppercase font-semibold',
+                realProfit >= 0 ? 'text-[#18855f]' : 'text-[#b84a45]',
+              ].join(' ')}>
+                4. Sof foyda (Balans)
+              </span>
+              <strong className={[
+                'mt-1 block text-[17px] font-bold',
+                realProfit >= 0 ? 'text-[#0f4b39]' : 'text-[#942f2b]',
+              ].join(' ')}>
+                {fmt(realProfit)} so'm
+              </strong>
+              <span className="text-[10px] text-[#87928c]">Tushum - Chiqim</span>
+            </div>
+          </div>
         </section>
 
         {/* Asosiy grafik + Donut */}
@@ -334,6 +426,37 @@ function ReportsPage() {
             <Donut data={CATEGORY_SPLIT} />
           </div>
         </section>
+
+        {/* Qog'oz xarajatlari (Receipts / Chiqimlar ro'yxati) */}
+        {periodReceipts.length > 0 && (
+          <section className="mt-4 rounded-3xl border border-white/70 bg-white/80 p-4 shadow-[0_20px_40px_-18px_rgba(20,60,45,.25)] backdrop-blur-xl md:p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h2 className="text-[13px] font-semibold text-[#192820]">Qog'oz qabul qilish xarajatlari (Chiqim)</h2>
+                <p className="mt-0.5 text-[10px] text-[#87928c]">
+                  Xom-ashyo uchun to'langan mablag'lar ({periodReceipts.length} ta operatsiya · jami {fmt(spentOnReceipts)} so'm)
+                </p>
+              </div>
+              <Icon name="recycle" size={16} className="text-[#20a477]" />
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {periodReceipts.slice(0, 6).map((r) => (
+                <div key={r.id} className="flex items-center justify-between rounded-2xl bg-[#eef3ec]/60 p-3">
+                  <div className="min-w-0 pr-2">
+                    <strong className="block truncate text-[13px] text-[#192820]">{r.label}</strong>
+                    <span className="text-[10.5px] text-[#87928c]">
+                      {fmtDate(r.date)} · {fmt(r.kg)} kg
+                    </span>
+                  </div>
+                  <div className="text-right flex-none">
+                    <strong className="block text-[13px] text-[#942f2b]">-{fmt(r.total)} so'm</strong>
+                    <span className="text-[9.5px] text-[#87928c]">{fmt(r.pricePerTon)} so'm/t</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* Ishchilar statistikasi */}
         {workers.length > 0 && (
@@ -396,8 +519,8 @@ function ReportsPage() {
                           }}
                         />
                       </div>
-                      <span className="w-16 text-right text-[10px] font-semibold text-[#14503d]">
-                        {fmtShort(p.totalRevenue)}
+                      <span className="w-20 text-right text-[10px] font-semibold text-[#14503d]">
+                        {fmt(p.totalRevenue)} so'm
                       </span>
                     </div>
                   </li>
@@ -437,7 +560,7 @@ function ReportsPage() {
                       <p className="text-[9.5px] text-[#87928c]">{c.clientPhone}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-[11px] font-semibold text-[#14503d]">{fmtShort(c.totalSpent)}</p>
+                      <p className="text-[11px] font-semibold text-[#14503d]">{fmt(c.totalSpent)} so'm</p>
                       <p className="text-[9.5px] text-[#87928c]">{c.ordersCount} ta</p>
                     </div>
                   </li>
@@ -470,15 +593,16 @@ function KPI({
   label: string;
   value: string;
   delta: string;
-  tone: 'green' | 'gold' | 'blue';
-  icon: 'wallet' | 'cart' | 'credit' | 'chart';
+  tone: 'green' | 'gold' | 'blue' | 'red';
+  icon: 'wallet' | 'cart' | 'credit' | 'chart' | 'recycle';
 }) {
   const tones: Record<string, { card: string; ic: string }> = {
     green: { card: 'from-[#eaf7f1] to-[#d7efe4]', ic: 'text-[#0f4b39]' },
     gold: { card: 'from-[#fbf3e3] to-[#f2e2bf]', ic: 'text-[#6f5019]' },
     blue: { card: 'from-[#ebf2f8] to-[#dbe7f1]', ic: 'text-[#224a68]' },
+    red: { card: 'from-[#fdecea] to-[#fadbd8]', ic: 'text-[#942f2b]' },
   };
-  const up = delta.startsWith('+');
+  const up = delta.startsWith('+') || (!delta.startsWith('-') && !delta.includes('Zarar'));
   return (
     <div
       className={`relative overflow-hidden rounded-2xl bg-gradient-to-br p-4 shadow-[inset_0_1px_rgba(255,255,255,.7)] ${tones[tone].card}`}
@@ -491,7 +615,7 @@ function KPI({
           <Icon name={icon} size={14} />
         </span>
       </div>
-      <strong className={`mt-2 block text-[18px] font-semibold ${tones[tone].ic}`}>{value}</strong>
+      <strong className={`mt-2 block text-[17px] font-semibold ${tones[tone].ic}`}>{value}</strong>
       <span
         className={[
           'mt-1 inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[9.5px] font-semibold',

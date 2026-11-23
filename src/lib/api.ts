@@ -217,11 +217,19 @@ export type Batch = {
 
 export type ReportSummary = {
   revenue: number;
+  salesTotal?: number;
+  debtTotal?: number;
   salesCount: number;
   debt: number;
   debtCount: number;
   totalMaterials: number;
   totalWorkerCost: number;
+  workerCosts?: number;
+  materials?: number;
+  receiptsTotal?: number;
+  receiptsKg?: number;
+  receiptsCount?: number;
+  totalExpenses?: number;
   profit: number;
 };
 
