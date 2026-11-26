@@ -100,13 +100,17 @@ export const api = {
       price: number;
       qty: number;
       total: number;
+      paidAmount?: number;
     }) =>
       request<Sale>('/sales', {
         method: 'POST',
         body: JSON.stringify(data),
       }),
-    markPaid: (id: string) =>
-      request<Sale>(`/sales/${id}/pay`, { method: 'PATCH' }),
+    markPaid: (id: string, amount?: number) =>
+      request<Sale>(`/sales/${id}/pay`, {
+        method: 'PATCH',
+        body: JSON.stringify(amount !== undefined ? { amount } : {}),
+      }),
     delete: (id: string) =>
       request<void>(`/sales/${id}`, { method: 'DELETE' }),
   },
@@ -185,6 +189,7 @@ export type Sale = {
   price: number;
   qty: number;
   total: number;
+  paidAmount?: number;
   createdAt: string;
 };
 

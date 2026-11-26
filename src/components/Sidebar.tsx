@@ -43,7 +43,6 @@ const NAV: NavItem[] = [
   { id: 'sales', labelKey: 'sales', icon: 'cart', to: '/sales' },
   { id: 'warehouse', labelKey: 'warehouse', icon: 'warehouse', to: '/warehouse' },
   { id: 'reports', labelKey: 'reports', icon: 'chart', to: '/reports' },
-  { id: 'settings', labelKey: 'settings', icon: 'settings', to: '/settings' },
 ];
 
 const TAB_NAV: NavItem[] = [
@@ -51,7 +50,6 @@ const TAB_NAV: NavItem[] = [
   { id: 'products', labelKey: 'products', icon: 'box', to: '/products' },
   { id: 'sales', labelKey: 'sales', icon: 'cart', to: '/sales' },
   { id: 'reports', labelKey: 'reports', icon: 'chart', to: '/reports' },
-  { id: 'settings', labelKey: 'settings', icon: 'settings', to: '/settings' },
 ];
 
 export default function Sidebar() {

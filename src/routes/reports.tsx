@@ -404,7 +404,7 @@ function ReportsPage() {
         </section>
 
         {/* Asosiy grafik + Donut */}
-        <section className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <section className="mt-4  gap-4 lg:grid-cols-3">
           <div className="rounded-3xl border border-white/70 bg-white/80 p-4 shadow-[0_20px_40px_-18px_rgba(20,60,45,.25)] backdrop-blur-xl md:p-5 lg:col-span-2">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -418,13 +418,7 @@ function ReportsPage() {
             <AreaChart data={series} />
           </div>
 
-          <div className="rounded-3xl border border-white/70 bg-white/80 p-4 shadow-[0_20px_40px_-18px_rgba(20,60,45,.25)] backdrop-blur-xl md:p-5">
-            <div className="mb-3">
-              <h2 className="text-[13px] font-semibold text-[#192820]">Kategoriya ulushi</h2>
-              <p className="mt-0.5 text-[10px] text-[#87928c]">Mahsulot turlari bo'yicha</p>
-            </div>
-            <Donut data={CATEGORY_SPLIT} />
-          </div>
+     
         </section>
 
         {/* Qog'oz xarajatlari (Receipts / Chiqimlar ro'yxati) */}
