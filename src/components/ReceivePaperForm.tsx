@@ -1,14 +1,12 @@
 import { useMemo, useState } from 'react';
 import Icon from './Icons';
 
-export type PaperType = 'office' | 'cardboard' | 'newsprint' | 'kraft' | 'glossy';
+export type PaperType = 'office' | 'cardboard' | 'newsprint' ;
 
 export const PAPER_TYPES: { id: PaperType; label: string; pricePerTon: number; accent: string }[] = [
-  { id: 'office', label: "Ofis qog'ozi A4", pricePerTon: 1_600_000, accent: '#20a477' },
-  { id: 'cardboard', label: 'Karton', pricePerTon: 900_000, accent: '#c8a96a' },
-  { id: 'newsprint', label: "Gazeta qog'ozi", pricePerTon: 1_100_000, accent: '#567b6d' },
-  { id: 'kraft', label: "Kraft qog'oz", pricePerTon: 1_350_000, accent: '#a87935' },
-  { id: 'glossy', label: "Yaltiroq qog'oz", pricePerTon: 1_800_000, accent: '#3e74a2' },
+  { id: 'office', label: "Salfetka", pricePerTon: 1_600_000, accent: '#20a477' },
+  { id: 'cardboard', label: 'Rulon Salfetka', pricePerTon: 900_000, accent: '#c8a96a' },
+  { id: 'newsprint', label: "Rulon bumaga", pricePerTon: 1_100_000, accent: '#567b6d' },
 ];
 
 export type Receipt = {

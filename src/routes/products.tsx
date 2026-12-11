@@ -11,8 +11,6 @@ const CATEGORIES: { id: Product['category']; label: string; accent: string }[] =
   { id: 'toilet', label: "Tualet qog'ozi", accent: '#20a477' },
   { id: 'napkin', label: 'Salfetka', accent: '#3e74a2' },
   { id: 'towel', label: "Qog'oz sochiq", accent: '#a87935' },
-  { id: 'office', label: "Ofis qog'ozi", accent: '#567b6d' },
-  { id: 'other', label: 'Boshqa', accent: '#8c9690' },
 ];
 
 const fmtSum = (n: number) =>

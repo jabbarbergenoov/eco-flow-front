@@ -13,11 +13,6 @@ function getRaw(): Theme {
   }
 }
 
-function applyTheme(theme: Theme) {
-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-  const isDark = theme === 'dark' || (theme === 'system' && prefersDark);
-  document.documentElement.classList.toggle('dark', isDark);
-}
 
 type ThemeCtx = {
   theme: Theme;
@@ -44,7 +39,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)');
     const sync = () => {
-      applyTheme(theme);
       const prefersDark = mq.matches;
       setResolvedDark(theme === 'dark' || (theme === 'system' && prefersDark));
     };
